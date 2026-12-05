@@ -315,7 +315,21 @@ data class LayoutConfig(
     val side: Int = 22,
     val spacing: Int = 14,
     val bottom: Int = 10,
+    /** Size of the clock and widgets together; smaller sizes fit more. For short, wide screens. */
+    val size: LockSize = LockSize.DEFAULT,
 )
+
+/** How much padding widgets get: 0 is the original, 1 tight, 2 tightest. */
+typealias Tightness = Int
+
+/** Lock screen size points. Below Default, everything scales down and padding tightens too. */
+enum class LockSize(val label: String, val scale: Float, val tightness: Tightness) {
+    DEFAULT("Default", 1f, 0),
+    COMPACT("Compact", 0.85f, 1),
+    SMALL("Small", 0.7f, 1),
+    SMALLEST("Smallest", 0.55f, 1),
+    TIGHTEST("Tightest", 0.5f, 2),
+}
 
 enum class PhotoEffect(val label: String) {
     NONE("Original"),

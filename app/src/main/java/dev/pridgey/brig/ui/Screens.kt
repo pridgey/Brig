@@ -13,6 +13,7 @@ import dev.pridgey.brig.data.MediaVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.fillMaxSize
 import dev.pridgey.brig.data.LayoutConfig
+import dev.pridgey.brig.data.LockSize
 import dev.pridgey.brig.data.PhotoConfig
 import dev.pridgey.brig.data.sharedLook
 import dev.pridgey.brig.data.withLook
@@ -305,6 +306,9 @@ fun AppearanceScreen(settings: BrigSettings, update: SettingsUpdate, onBack: () 
             fun setL(f: (LayoutConfig) -> LayoutConfig) = set { it.copy(layout = f(it.layout)) }
             fun liveL(f: (LayoutConfig) -> LayoutConfig) = preview { it.copy(layout = f(it.layout)) }
             SettingsGroup("Layout") {
+                Text("Size", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 20.dp, top = 8.dp))
+                ChipChoice(LockSize.entries, l.size, { it.label }) { s -> setL { it.copy(size = s) } }
+                Hint("Smaller sizes shrink the widgets and tighten their padding, so more fit. Tightest trims padding the most. The clock keeps its own size, set under Clock look. Handy on short, wide screens like a foldable's cover screen.")
                 SliderRow("Top padding", l.top.toFloat(), 0f..160f, label = { "${it.roundToInt()} dp" }, onLive = { v -> liveL { it.copy(top = v.roundToInt()) } }) { v -> setL { it.copy(top = v.roundToInt()) } }
                 SliderRow("Side padding", l.side.toFloat(), 0f..64f, label = { "${it.roundToInt()} dp" }, onLive = { v -> liveL { it.copy(side = v.roundToInt()) } }) { v -> setL { it.copy(side = v.roundToInt()) } }
                 SliderRow("Space between widgets", l.spacing.toFloat(), 0f..48f, label = { "${it.roundToInt()} dp" }, onLive = { v -> liveL { it.copy(spacing = v.roundToInt()) } }) { v -> setL { it.copy(spacing = v.roundToInt()) } }

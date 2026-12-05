@@ -206,7 +206,7 @@ private fun MediaArtwork(ui: MediaUi, cfg: MediaConfig, tint: Color?, highlight:
             Image(it, null, Modifier.matchParentSize().blur(40.dp).graphicsLayer { alpha = 0.7f }, contentScale = ContentScale.Crop)
         }
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.1f), Color.Black.copy(alpha = 0.55f)))))
-        Column(Modifier.padding(18.dp)) {
+        Column(Modifier.padding(compact(18.dp, 14.dp, 10.dp))) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ArtThumb(ui.art, 96.dp, 22.dp, highlight)
                 Spacer(Modifier.width(16.dp))
@@ -390,7 +390,7 @@ private fun CalendarChips(events: List<CalEvent>, accent: Color, useEventColors:
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         events.forEach { e ->
             Row(
-                Modifier.clip(CircleShape).background(Color.White.copy(alpha = LocalChipAlpha.current)).padding(horizontal = 14.dp, vertical = 8.dp),
+                Modifier.clip(CircleShape).background(Color.White.copy(alpha = LocalChipAlpha.current)).padding(horizontal = compact(14.dp, 12.dp, 10.dp), vertical = compact(8.dp, 6.dp, 4.dp)),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(eventColor(e, accent, useEventColors)))

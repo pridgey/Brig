@@ -109,6 +109,8 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import dev.pridgey.brig.data.LockSize
 import dev.pridgey.brig.data.WidgetPriority
 import dev.pridgey.brig.data.spaceOrder
 import androidx.compose.ui.layout.onSizeChanged
@@ -187,6 +189,20 @@ internal fun rememberCutout(photoPath: String?, on: Boolean): String? {
 
 /** Background opacity for glance chips, from Appearance. */
 val LocalChipAlpha = compositionLocalOf { 0.12f }
+
+/** The screen's real density under a [Scaled] layout, so the clock can keep its own size. */
+val LocalBaseDensity = compositionLocalOf<Density?> { null }
+
+/** How tight widget padding is at the current lock screen size (see [LockSize.tightness]). */
+val LocalTightness = compositionLocalOf { 0 }
+
+/** [normal] at the Default size, [tight] at the smaller ones, [tightest] at Tightest. */
+@Composable
+internal fun compact(normal: Dp, tight: Dp, tightest: Dp): Dp = when (LocalTightness.current) {
+    0 -> normal
+    1 -> tight
+    else -> tightest
+}
 
 /** [previewPhoto] shows that photo (with its own look) instead of the usual one, for previews. */
 @Composable
@@ -371,20 +387,22 @@ private fun LockScreenContent(rawSettings: BrigSettings, controller: LockControl
             }
 
         CompositionLocalProvider(LocalChipAlpha provides (LocalChipAlpha.current + tuning.chipBoost).coerceAtMost(0.8f)) {
+            // Only the clock and widgets scale; the background, effects and gestures stay as they are.
+            val scale = appearance.layout.size
             if (effects.bedside) {
-                BedsideContent(now, appearance.use24h, battery, accent, settings.gestures, controller, contentModifier)
+                Scaled(scale) { BedsideContent(now, appearance.use24h, battery, accent, settings.gestures, controller, contentModifier) }
             } else {
                 val shown = settings.copy(appearance = appearance)
                 val cut = cutout
                 if (cut != null) {
                     // Depth: clock, then the photo's subject over it, then everything else on top.
-                    MainContent(shown, effects, now, battery, accent, clockStyle, controller, contentModifier, ContentPart.CLOCK_ONLY, clockTracker)
+                    Scaled(scale) { MainContent(shown, effects, now, battery, accent, clockStyle, controller, contentModifier, ContentPart.CLOCK_ONLY, clockTracker) }
                     DepthForeground(appearance, cut, accent, dim, backgroundModifier, clockTracker)
                     if (appearance.weatherFx) LiveWeatherParticles(settings.weather)
-                    MainContent(shown, effects, now, battery, accent, clockStyle, controller, contentModifier, ContentPart.NO_CLOCK)
+                    Scaled(scale) { MainContent(shown, effects, now, battery, accent, clockStyle, controller, contentModifier, ContentPart.NO_CLOCK) }
                 } else {
                     if (appearance.weatherFx) LiveWeatherParticles(settings.weather)
-                    MainContent(shown, effects, now, battery, accent, clockStyle, controller, contentModifier)
+                    Scaled(scale) { MainContent(shown, effects, now, battery, accent, clockStyle, controller, contentModifier) }
                 }
             }
         }
@@ -395,6 +413,22 @@ private fun LockScreenContent(rawSettings: BrigSettings, controller: LockControl
             UnlockGate(settings.unlock, accent, onSuccess = controller::gatePassed, onCancel = controller::gateCancelled)
         }
     }
+}
+
+/**
+ * Draws [content] at [scale] of its normal size by shrinking the density, so it lays out in the room
+ * that frees up (more widgets fit) instead of being a smaller picture of the same layout.
+ */
+@Composable
+private fun Scaled(size: LockSize, content: @Composable () -> Unit) {
+    if (size == LockSize.DEFAULT) return content()
+    val d = LocalDensity.current
+    CompositionLocalProvider(
+        LocalDensity provides Density(d.density * size.scale, d.fontScale),
+        LocalBaseDensity provides (LocalBaseDensity.current ?: d),
+        LocalTightness provides size.tightness,
+        content = content,
+    )
 }
 
 /** The most of each screen edge Android lets an app exclude from the Back gesture. */
@@ -715,7 +749,7 @@ internal fun GlanceChip(text: String, icon: ImageVector? = null, emoji: String? 
         Modifier
             .clip(CircleShape)
             .background(Color.White.copy(alpha = LocalChipAlpha.current * if (dimmed) 0.4f else 1f))
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = compact(14.dp, 12.dp, 10.dp), vertical = compact(8.dp, 6.dp, 4.dp)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         icon?.let { Icon(it, null, Modifier.size(16.dp), tint = tint) }
@@ -776,8 +810,10 @@ fun GlassCard(
     color: Color = Color.White.copy(alpha = 0.11f),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val shape = RoundedCornerShape(26.dp)
-    val inner: @Composable () -> Unit = { Column(Modifier.padding(14.dp), content = content) }
+    val shape = RoundedCornerShape(compact(26.dp, 24.dp, 20.dp))
+    val inner: @Composable () -> Unit = {
+        Column(Modifier.padding(horizontal = compact(14.dp, 12.dp, 10.dp), vertical = compact(14.dp, 10.dp, 6.dp)), content = content)
+    }
     if (onClick != null) {
         val source = remember { MutableInteractionSource() }
         Surface(
@@ -1043,9 +1079,10 @@ private fun LockMockContent(settings: BrigSettings) {
         scaleY = BACKGROUND_OVERSCAN
     }
     @Composable
-    fun Layer(showHeader: Boolean, showWidgets: Boolean) {
+    // Scaled like the lock screen; the status bar keeps its real height, so undo the scale for it.
+    fun Layer(showHeader: Boolean, showWidgets: Boolean) = Scaled(a.layout.size) {
         ZonedLayout(
-            settings, align, Modifier.fillMaxSize(), extraTop = if (a.hideStatusBar) 0.dp else statusBar,
+            settings, align, Modifier.fillMaxSize(), extraTop = if (a.hideStatusBar) 0.dp else statusBar / a.layout.size.scale,
             showHeader = showHeader, showWidgets = showWidgets,
             header = {
                 Clock(a.clockStyle, now, ClockSpec.from(a, accent), Modifier.align(align).onGloballyPositioned { clockTracker.report(it) })

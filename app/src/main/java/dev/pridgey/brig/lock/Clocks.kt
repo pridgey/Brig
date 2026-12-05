@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.DeviceFontFamilyName
@@ -165,6 +166,14 @@ fun RollingText(text: String, style: TextStyle, modifier: Modifier = Modifier) {
 
 @Composable
 fun Clock(style: ClockStyle, now: LocalDateTime, spec: ClockSpec, modifier: Modifier = Modifier) {
+    // The layout size (Appearance → Layout → Size) shrinks widgets only; the clock has its own size setting.
+    val base = LocalBaseDensity.current
+    if (base == null) ClockBody(style, now, spec, modifier)
+    else CompositionLocalProvider(LocalDensity provides base) { ClockBody(style, now, spec, modifier) }
+}
+
+@Composable
+private fun ClockBody(style: ClockStyle, now: LocalDateTime, spec: ClockSpec, modifier: Modifier) {
     val c = spec.color
     val s = spec.scale
     when (style) {

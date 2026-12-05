@@ -305,7 +305,7 @@ fun FlightsView(
         Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
                 .combinedClickable(onClick = { onOpen(v) }, onLongClick = onManage, onLongClickLabel = "Manage flights"),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(compact(10.dp, 8.dp, 6.dp)),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(accent.copy(alpha = 0.25f)), contentAlignment = Alignment.Center) {

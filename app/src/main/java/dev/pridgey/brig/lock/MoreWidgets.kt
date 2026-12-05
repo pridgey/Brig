@@ -285,7 +285,7 @@ fun SportsView(games: List<Game>) {
     val a by pulse.animateFloat(0.4f, 1f, infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "a")
     val h24 = android.text.format.DateFormat.is24HourFormat(LocalContext.current)
     GlassCard {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(compact(10.dp, 8.dp, 6.dp))) {
             games.forEach { g ->
                 val detail = if (g.state == GameState.PRE && g.start > 0) SportsRepo.startText(g.start, ZoneId.systemDefault(), h24) else g.detail
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -325,7 +325,7 @@ internal fun LiveSports(cfg: SportsConfig, now: LocalDateTime) {
 fun PackagesView(list: List<TrackedPackage>, accent: Color, onManage: (() -> Unit)? = null, onOpen: (TrackedPackage) -> Unit) {
     if (list.isEmpty()) return
     GlassCard {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(compact(10.dp, 8.dp, 6.dp))) {
             list.take(4).forEach { p ->
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
