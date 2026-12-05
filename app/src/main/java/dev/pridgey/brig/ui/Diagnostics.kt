@@ -47,6 +47,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.material.icons.filled.ContentCopy
 import dev.pridgey.brig.util.Notifications
+import dev.pridgey.brig.util.Xiaomi
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -80,7 +81,8 @@ fun DiagnosticsScreen(settings: BrigSettings, update: SettingsUpdate, onBack: ()
                 when {
                     !a11yOn -> Check(
                         false, "Lock trigger is off",
-                        "Brig is in fallback mode, which is slower and can be blocked. Turn on the accessibility service.",
+                        "Brig is in fallback mode, which is slower and can be blocked. Turn on the accessibility service." +
+                            if (Xiaomi.isXiaomi) " On Xiaomi phones it turns off when Brig is cleared from Recents: lock Brig in Recents (long-press its card) to keep it on." else "",
                         "Open settings",
                     ) { openSettings(ctx, Settings.ACTION_ACCESSIBILITY_SETTINGS) }
                     !a11yRunning -> Check(
@@ -91,6 +93,33 @@ fun DiagnosticsScreen(settings: BrigSettings, update: SettingsUpdate, onBack: ()
                     else -> Check(true, "Lock trigger is running", "Brig hears the screen turn off instantly.")
                 },
             )
+            if (Xiaomi.isXiaomi) {
+                // Xiaomi's own switches. Without them HyperOS quietly stops Brig opening, whatever else is set.
+                val bg = Xiaomi.allowed(ctx, Xiaomi.OP_BACKGROUND_START)
+                add(
+                    Check(
+                        bg == true, "Open new windows in the background",
+                        when (bg) {
+                            true -> "Xiaomi lets Brig open when the screen turns off."
+                            false -> "Xiaomi is blocking Brig from opening when the screen turns off, the main reason Brig doesn't appear on Xiaomi phones. Under Other permissions, allow \"Open new windows while running in the background\"."
+                            null -> "Couldn't check this Xiaomi permission. Under Other permissions, make sure \"Open new windows while running in the background\" is allowed."
+                        },
+                        "Allow",
+                    ) { Xiaomi.openPermissions(ctx) },
+                )
+                val locked = Xiaomi.allowed(ctx, Xiaomi.OP_SHOW_WHEN_LOCKED)
+                add(
+                    Check(
+                        locked == true, "Show on lock screen",
+                        when (locked) {
+                            true -> "Xiaomi lets Brig appear over the lock screen."
+                            false -> "Xiaomi is hiding Brig behind its own lock screen. Under Other permissions, allow \"Show on Lock screen\"."
+                            null -> "Couldn't check this Xiaomi permission. Under Other permissions, make sure \"Show on Lock screen\" is allowed."
+                        },
+                        "Allow",
+                    ) { Xiaomi.openPermissions(ctx) },
+                )
+            }
             add(
                 Check(
                     Device.ignoringBatteryOptimizations(ctx), "Unrestricted battery",
