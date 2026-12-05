@@ -480,7 +480,20 @@ private class ZoneItem(
     val priority: WidgetPriority,
     /** May shrink to fit what's left instead of hiding (the notification list in the top zone). */
     val flexible: Boolean,
+    /** Small at-a-glance items; on a wide screen they sit in the left column with the clock. */
+    val glance: Boolean,
 )
+
+/** Widgets that stay with the clock on a wide screen; everything else is a card for the right column. */
+private val glanceTypes = setOf(WidgetType.DATE, WidgetType.SHORTCUTS, WidgetType.TOGGLES, WidgetType.QUOTE)
+
+private fun WidgetGroup.isGlance() = this is WidgetGroup.Chips || (this is WidgetGroup.Single && type in glanceTypes)
+
+/** Screens at least this wide (in real dp, whatever the lock screen size) get two columns. */
+private val WideMinWidth = 520.dp
+
+/** On a wide screen without cards, the single column is kept to this width instead of stretching. */
+private val SingleColumnMaxWidth = 520.dp
 
 /**
  * The two-zone lock screen layout shared by the real lock screen and the settings preview.
@@ -520,11 +533,19 @@ private fun ZonedLayout(
                 bottom = bottom,
                 priority = types.minOf { configs.getValue(it).priorityOrDefault() },
                 flexible = !bottom && g == WidgetGroup.Single(WidgetType.NOTIFICATIONS),
+                glance = g.isGlance(),
             )
         }
     }
     val all = items(WidgetZone.TOP) + items(WidgetZone.BOTTOM)
     val order = remember(all.map { it.priority }) { spaceOrder(all.map { it.priority }) }
+    // Decided from settings, not from what's shown, so the depth effect's clock-only and widgets-only
+    // layers always agree on where the clock goes.
+    val hasCards = settings.widgetOrder().any { it.enabled && !groupWidgets(listOf(it.type)).first().isGlance() }
+    // Thresholds in the screen's real dp, so a smaller lock screen size doesn't make a phone "wide".
+    val realDensity = LocalBaseDensity.current ?: LocalDensity.current
+    val wideMinPx = with(realDensity) { WideMinWidth.roundToPx() }
+    val singleMaxPx = with(realDensity) { SingleColumnMaxWidth.roundToPx() }
 
     val headerContent: @Composable () -> Unit = {
         // The header keeps its space when hidden so the widgets below don't move.
@@ -555,50 +576,72 @@ private fun ZonedLayout(
         contents = listOf(headerContent, hintContent) + itemContents,
         modifier = modifier.fillMaxSize().padding(horizontal = layout.side.dp),
     ) { measurables, constraints ->
-        val w = constraints.maxWidth
+        val fullW = constraints.maxWidth
         val h = constraints.maxHeight
-        val loose = Constraints(maxWidth = w)
-        val headerP = measurables[0].firstOrNull()?.measure(loose.copy(maxHeight = h))
-        val hintP = measurables[1].firstOrNull()?.measure(loose.copy(maxHeight = h))
+        val wideScreen = fullW >= wideMinPx
+        val twoColumns = wideScreen && layout.wide && hasCards
+        val gutter = 24.dp.roundToPx()
+        // Two columns: clock and glance items on the left, cards on the right. Otherwise one column,
+        // kept to a comfortable width on a wide screen.
+        val leftW = if (twoColumns) ((fullW - gutter) * 0.45f).toInt() else minOf(fullW, if (wideScreen) singleMaxPx else fullW)
+        val rightW = if (twoColumns) fullW - gutter - leftW else 0
+        val leftX = if (twoColumns) 0 else (fullW - leftW) / 2
+        val rightX = leftW + gutter
+
+        val headerP = measurables[0].firstOrNull()?.measure(Constraints(maxWidth = leftW, maxHeight = h))
+        val hintP = measurables[1].firstOrNull()?.measure(Constraints(maxWidth = fullW, maxHeight = h))
         val topPad = (extraTop + layout.top.dp).roundToPx()
         val bottomPad = (extraBottom + layout.bottom.dp).roundToPx()
         val topGap = layout.spacing.dp.roundToPx()
         val bottomGap = maxOf(layout.spacing, 12).dp.roundToPx()
         val headerH = headerP?.height ?: 0
         val hintH = hintP?.height ?: 0
-
-        // Space for widgets: between the header and the hint, with a small gap between the zones.
-        var remaining = h - topPad - headerH - bottomPad - hintH - 8.dp.roundToPx()
         val minFlexible = 48.dp.roundToPx()
         val placed = arrayOfNulls<Placeable>(all.size)
-        for (i in order) {
-            val item = all[i]
-            val m = measurables[i + 2].firstOrNull() ?: continue
-            val gap = if (item.bottom) bottomGap else topGap
-            val room = remaining - gap
-            if (item.flexible) {
-                if (room < minFlexible) continue
-                val p = m.measure(loose.copy(maxHeight = room))
-                if (p.height > 0) { placed[i] = p; remaining -= p.height + gap }
-            } else {
-                val p = m.measure(loose.copy(maxHeight = h))
-                if (p.height == 0) continue
-                if (p.height <= room) { placed[i] = p; remaining -= p.height + gap }
+        fun inRight(i: Int) = twoColumns && !all[i].glance
+
+        // Each column shares its space between its top and bottom zones. When it runs out, widgets
+        // get space by priority (then list position); what doesn't fit is hidden whole.
+        fun allocate(right: Boolean) {
+            val width = if (right) rightW else leftW
+            val loose = Constraints(maxWidth = width)
+            var remaining = h - topPad - (if (right) 0 else headerH) - bottomPad - hintH - 8.dp.roundToPx()
+            for (i in order) {
+                if (inRight(i) != right) continue
+                val item = all[i]
+                val m = measurables[i + 2].firstOrNull() ?: continue
+                val gap = if (item.bottom) bottomGap else topGap
+                val room = remaining - gap
+                if (item.flexible) {
+                    if (room < minFlexible) continue
+                    val p = m.measure(loose.copy(maxHeight = room))
+                    if (p.height > 0) { placed[i] = p; remaining -= p.height + gap }
+                } else {
+                    val p = m.measure(loose.copy(maxHeight = h))
+                    if (p.height == 0) continue
+                    if (p.height <= room) { placed[i] = p; remaining -= p.height + gap }
+                }
             }
         }
+        allocate(right = false)
+        if (twoColumns) allocate(right = true)
 
-        layout(w, h) {
-            var y = topPad
-            headerP?.placeRelative(0, y)
-            y += headerH
-            all.indices.filter { !all[it].bottom }.forEach { i ->
-                placed[i]?.let { y += topGap; it.placeRelative(0, y); y += it.height }
-            }
-            val shownBottom = all.indices.filter { all[it].bottom }.mapNotNull { placed[it] }
+        layout(fullW, h) {
             val hintTop = h - bottomPad - hintH
-            var by = hintTop - shownBottom.sumOf { it.height + bottomGap }
-            shownBottom.forEach { it.placeRelative(0, by); by += it.height + bottomGap }
-            hintP?.placeRelative((w - hintP.width) / 2, hintTop)
+            fun placeColumn(right: Boolean, x: Int, startY: Int) {
+                var y = startY
+                all.indices.filter { !all[it].bottom && inRight(it) == right }.forEach { i ->
+                    placed[i]?.let { y += topGap; it.placeRelative(x, y); y += it.height }
+                }
+                val shownBottom = all.indices.filter { all[it].bottom && inRight(it) == right }.mapNotNull { placed[it] }
+                var by = hintTop - shownBottom.sumOf { it.height + bottomGap }
+                shownBottom.forEach { it.placeRelative(x, by); by += it.height + bottomGap }
+            }
+            headerP?.placeRelative(leftX, topPad)
+            placeColumn(right = false, x = leftX, startY = topPad + headerH)
+            // The right column's first card lines up with the top of the clock.
+            if (twoColumns) placeColumn(right = true, x = rightX, startY = topPad - topGap)
+            hintP?.placeRelative((fullW - hintP.width) / 2, hintTop)
         }
     }
 }

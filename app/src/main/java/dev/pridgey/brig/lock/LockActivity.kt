@@ -74,6 +74,7 @@ class LockActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setShowWhenLocked(true)
         setTurnScreenOn(false)
+        fitOrientation(resources.configuration)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
@@ -109,6 +110,27 @@ class LockActivity : ComponentActivity() {
                 LockScreen(settings, controller, previewPhoto.value)
             }
         }
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // Folding or unfolding moves Brig between a phone-sized screen and a large one.
+        fitOrientation(newConfig)
+    }
+
+    /**
+     * Portrait on phone-sized screens, as the manifest asks. On large screens (an unfolded foldable,
+     * a tablet) any orientation, so Brig fills the screen instead of being letterboxed into a strip.
+     */
+    private fun fitOrientation(config: android.content.res.Configuration) {
+        // Measure the whole display, not this window: while letterboxed, the window itself is narrow.
+        val shortSideDp = if (Build.VERSION.SDK_INT >= 30) {
+            val max = windowManager.maximumWindowMetrics.bounds
+            minOf(max.width(), max.height()) / (config.densityDpi / 160f)
+        } else config.smallestScreenWidthDp.toFloat()
+        val wanted = if (shortSideDp >= 600) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        if (requestedOrientation != wanted) requestedOrientation = wanted
     }
 
     override fun onNewIntent(intent: Intent) {

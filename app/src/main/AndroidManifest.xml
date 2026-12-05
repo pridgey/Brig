@@ -87,7 +87,7 @@
             android:taskAffinity="dev.pridgey.brig.lock"
             android:showWhenLocked="true"
             android:screenOrientation="portrait"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.Brig.Lock"
             tools:ignore="DiscouragedApi,LockedOrientationActivity" />

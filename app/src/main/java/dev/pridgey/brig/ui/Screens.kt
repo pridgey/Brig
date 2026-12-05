@@ -309,6 +309,7 @@ fun AppearanceScreen(settings: BrigSettings, update: SettingsUpdate, onBack: () 
                 Text("Size", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 20.dp, top = 8.dp))
                 ChipChoice(LockSize.entries, l.size, { it.label }) { s -> setL { it.copy(size = s) } }
                 Hint("Smaller sizes shrink the widgets and tighten their padding, so more fit. Tightest trims padding the most. The clock keeps its own size, set under Clock look. Handy on short, wide screens like a foldable's cover screen.")
+                SwitchRow("Two columns on wide screens", "When unfolded: the clock and glance items on the left, cards on the right.", l.wide) { v -> setL { it.copy(wide = v) } }
                 SliderRow("Top padding", l.top.toFloat(), 0f..160f, label = { "${it.roundToInt()} dp" }, onLive = { v -> liveL { it.copy(top = v.roundToInt()) } }) { v -> setL { it.copy(top = v.roundToInt()) } }
                 SliderRow("Side padding", l.side.toFloat(), 0f..64f, label = { "${it.roundToInt()} dp" }, onLive = { v -> liveL { it.copy(side = v.roundToInt()) } }) { v -> setL { it.copy(side = v.roundToInt()) } }
                 SliderRow("Space between widgets", l.spacing.toFloat(), 0f..48f, label = { "${it.roundToInt()} dp" }, onLive = { v -> liveL { it.copy(spacing = v.roundToInt()) } }) { v -> setL { it.copy(spacing = v.roundToInt()) } }

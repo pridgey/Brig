@@ -317,6 +317,8 @@ data class LayoutConfig(
     val bottom: Int = 10,
     /** Size of the clock and widgets together; smaller sizes fit more. For short, wide screens. */
     val size: LockSize = LockSize.DEFAULT,
+    /** On wide screens (an unfolded foldable, a tablet), clock and glance items left, cards right. */
+    val wide: Boolean = true,
 )
 
 /** How much padding widgets get: 0 is the original, 1 tight, 2 tightest. */
