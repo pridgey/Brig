@@ -190,6 +190,9 @@ internal fun rememberCutout(photoPath: String?, on: Boolean): String? {
 /** Background opacity for glance chips, from Appearance. */
 val LocalChipAlpha = compositionLocalOf { 0.12f }
 
+/** Width of the screen a settings preview stands for, so it lays out like that screen, not the window. */
+val LocalLockWidthDp = compositionLocalOf<Int?> { null }
+
 /** The screen's real density under a [Scaled] layout, so the clock can keep its own size. */
 val LocalBaseDensity = compositionLocalOf<Density?> { null }
 
@@ -501,7 +504,7 @@ private fun BrigSettings.hasCards() = widgetOrder().any { it.enabled && !groupWi
 @Composable
 private fun twoColumnsActive(settings: BrigSettings): Boolean {
     val l = settings.appearance.layout
-    val widthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+    val widthDp = LocalLockWidthDp.current ?: androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
     return l.wide && widthDp - 2 * l.side >= WideMinWidth.value && settings.hasCards()
 }
 

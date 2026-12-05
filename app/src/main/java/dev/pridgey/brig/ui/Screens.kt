@@ -196,7 +196,7 @@ fun AppearanceScreen(settings: BrigSettings, update: SettingsUpdate, onBack: () 
         "Appearance", onBack,
         pinned = {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                LockPreview(previewSettings, Modifier.weight(1f)) { LockActivity.show(ctx) }
+                SwitchableLockPreview(previewSettings, Modifier.weight(1f)) { LockActivity.show(ctx) }
                 Text(
                     "Tap the preview to try it full screen",
                     style = MaterialTheme.typography.labelSmall,
@@ -440,7 +440,7 @@ fun WidgetsScreen(settings: BrigSettings, update: SettingsUpdate, onBack: () -> 
 
     ScreenScaffold(
         "Widgets", onBack,
-        pinned = { LockPreview(live ?: settings, Modifier.fillMaxSize()) { LockActivity.show(ctx) } },
+        pinned = { SwitchableLockPreview(live ?: settings, Modifier.fillMaxSize()) { LockActivity.show(ctx) } },
     ) {
         WidgetZone.entries.forEach { zone ->
             item {
@@ -547,7 +547,7 @@ private fun WidgetPage(
     val ctx = LocalContext.current
     ScreenScaffold(
         type.label, onBack,
-        pinned = { LockPreview(live ?: settings, Modifier.fillMaxSize()) { LockActivity.show(ctx) } },
+        pinned = { SwitchableLockPreview(live ?: settings, Modifier.fillMaxSize()) { LockActivity.show(ctx) } },
     ) {
         if (!settings.isWidgetOn(type)) item { Hint("This widget is off. Turn it on in the Widgets list to see it on the lock screen.") }
         when (type) {

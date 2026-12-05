@@ -75,6 +75,7 @@ class LockActivity : ComponentActivity() {
         setShowWhenLocked(true)
         setTurnScreenOn(false)
         fitOrientation(resources.configuration)
+        dev.pridgey.brig.ui.KnownScreens.record(this)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
@@ -116,6 +117,7 @@ class LockActivity : ComponentActivity() {
         super.onConfigurationChanged(newConfig)
         // Folding or unfolding moves Brig between a phone-sized screen and a large one.
         fitOrientation(newConfig)
+        dev.pridgey.brig.ui.KnownScreens.record(this)
     }
 
     /**

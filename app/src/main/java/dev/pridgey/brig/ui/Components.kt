@@ -6,6 +6,10 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.saveable.rememberSaveable
+import kotlin.math.roundToInt
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -437,28 +441,98 @@ fun AppPickerDialog(onDismiss: () -> Unit, onPick: (AppInfo) -> Unit) {
 @Composable
 internal fun rememberPhoneSize(): androidx.compose.ui.unit.DpSize {
     val ctx = LocalContext.current
-    return remember(ctx) {
-        val density = ctx.resources.displayMetrics.density
-        val wm = ctx.getSystemService(android.view.WindowManager::class.java)
-        val (w, h) = if (android.os.Build.VERSION.SDK_INT >= 30) {
-            wm.maximumWindowMetrics.bounds.let { it.width() to it.height() }
-        } else {
-            android.util.DisplayMetrics().also {
-                @Suppress("DEPRECATION")
-                wm.defaultDisplay.getRealMetrics(it)
-            }.let { it.widthPixels to it.heightPixels }
+    return remember(ctx) { screenSizeDp(ctx) ?: androidx.compose.ui.unit.DpSize(412.dp, 892.dp) }
+}
+
+/** The size of the screen [ctx] is on, portrait (width is the short side), or null if unknown. */
+internal fun screenSizeDp(ctx: android.content.Context): androidx.compose.ui.unit.DpSize? {
+    val density = ctx.resources.displayMetrics.density
+    val wm = ctx.getSystemService(android.view.WindowManager::class.java)
+    val (w, h) = if (android.os.Build.VERSION.SDK_INT >= 30) {
+        wm.maximumWindowMetrics.bounds.let { it.width() to it.height() }
+    } else {
+        android.util.DisplayMetrics().also {
+            @Suppress("DEPRECATION")
+            wm.defaultDisplay.getRealMetrics(it)
+        }.let { it.widthPixels to it.heightPixels }
+    }
+    if (w <= 0 || h <= 0) return null
+    return androidx.compose.ui.unit.DpSize((minOf(w, h) / density).roundToInt().dp, (maxOf(w, h) / density).roundToInt().dp)
+}
+
+/**
+ * The screens Brig has run on, so a foldable's preview can show the inner screen while folded (and
+ * the cover screen while unfolded). Android has no public way to size a screen that's off, so each
+ * screen is remembered when Brig is first opened on it.
+ */
+object KnownScreens {
+    private const val KEY = "sizes"
+    private fun prefs(ctx: android.content.Context) = ctx.getSharedPreferences("screens", android.content.Context.MODE_PRIVATE)
+
+    fun record(ctx: android.content.Context) {
+        val s = screenSizeDp(ctx) ?: return
+        val set = prefs(ctx).getStringSet(KEY, emptySet()).orEmpty()
+        val v = "${s.width.value.roundToInt()}x${s.height.value.roundToInt()}"
+        if (v !in set) prefs(ctx).edit().putStringSet(KEY, set + v).apply()
+    }
+
+    /** Portrait sizes, narrowest first. */
+    fun all(ctx: android.content.Context): List<androidx.compose.ui.unit.DpSize> =
+        prefs(ctx).getStringSet(KEY, emptySet()).orEmpty().mapNotNull { v ->
+            val (w, h) = v.split('x').mapNotNull { it.toIntOrNull() }.takeIf { it.size == 2 } ?: return@mapNotNull null
+            androidx.compose.ui.unit.DpSize(w.dp, h.dp)
+        }.sortedBy { it.width.value }
+}
+
+/** Screens at least this wide get the unfolded (two-column) layout; narrower ones are cover screens. */
+private val UnfoldedMinWidth = 600.dp
+
+/**
+ * A lock screen preview with a Cover / Unfolded switch on foldables, so each screen's layout can be
+ * checked from either one. Elsewhere it's a plain [LockPreview].
+ */
+@Composable
+fun SwitchableLockPreview(settings: BrigSettings, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
+    val ctx = LocalContext.current
+    val sizes = remember(ctx) { KnownScreens.all(ctx) }
+    val cover = sizes.firstOrNull { it.width < UnfoldedMinWidth }
+    val unfolded = sizes.lastOrNull { it.width >= UnfoldedMinWidth }
+    if (cover == null || unfolded == null) return LockPreview(settings, modifier, onClick = onClick)
+    val onUnfolded = isWideWindow()
+    var showUnfolded by rememberSaveable(onUnfolded) { mutableStateOf(onUnfolded) }
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        SingleChoiceSegmentedButtonRow(Modifier.padding(bottom = 8.dp)) {
+            listOf(false to "Cover", true to "Unfolded").forEachIndexed { i, (unfold, label) ->
+                SegmentedButton(
+                    selected = showUnfolded == unfold, onClick = { showUnfolded = unfold },
+                    shape = SegmentedButtonDefaults.itemShape(i, 2),
+                ) { Text(label) }
+            }
         }
-        if (w <= 0 || h <= 0) androidx.compose.ui.unit.DpSize(412.dp, 892.dp)
-        else androidx.compose.ui.unit.DpSize((minOf(w, h) / density).dp, (maxOf(w, h) / density).dp)
+        // Unfolded follows how the inner screen is held right now; seen from the cover screen it's
+        // shown landscape, the usual way to hold it open.
+        val screen = when {
+            !showUnfolded -> cover
+            onUnfolded -> null
+            else -> androidx.compose.ui.unit.DpSize(unfolded.height, unfolded.width)
+        }
+        LockPreview(settings, Modifier.weight(1f), screen, onClick)
     }
 }
 
 @Composable
-fun LockPreview(settings: BrigSettings, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
+fun LockPreview(
+    settings: BrigSettings,
+    modifier: Modifier = Modifier,
+    /** The screen to show, as held (width × height). Null means the screen Brig is on now. */
+    screen: androidx.compose.ui.unit.DpSize? = null,
+    onClick: (() -> Unit)? = null,
+) {
     // On a large screen the lock screen turns with the device, so the preview does too.
     val config = androidx.compose.ui.platform.LocalConfiguration.current
     val landscape = config.smallestScreenWidthDp >= 600 && config.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-    val phone = rememberPhoneSize().let { if (landscape) androidx.compose.ui.unit.DpSize(it.height, it.width) else it }
+    val current = rememberPhoneSize().let { if (landscape) androidx.compose.ui.unit.DpSize(it.height, it.width) else it }
+    val phone = screen ?: current
     BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         // As large as fits, keeping the phone's shape.
         val fitH = minOf(maxHeight, maxWidth * (phone.height.value / phone.width.value))
@@ -481,7 +555,9 @@ fun LockPreview(settings: BrigSettings, modifier: Modifier = Modifier, onClick: 
                         scaleY = s
                     },
             ) {
-                BrigTheme(accent = settings.appearance.accent, dark = true) { LockMock(settings) }
+                androidx.compose.runtime.CompositionLocalProvider(dev.pridgey.brig.lock.LocalLockWidthDp provides phone.width.value.toInt()) {
+                    BrigTheme(accent = settings.appearance.accent, dark = true) { LockMock(settings) }
+                }
             }
         }
     }

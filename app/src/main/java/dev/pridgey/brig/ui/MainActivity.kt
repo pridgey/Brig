@@ -139,6 +139,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        KnownScreens.record(this)
         val start = screenFrom(intent)
         setContent {
             val settings by BrigApp.settings.flow.collectAsStateWithLifecycle()
