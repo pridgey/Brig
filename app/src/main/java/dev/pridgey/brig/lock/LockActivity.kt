@@ -89,8 +89,11 @@ class LockActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this) {
             if (previewPhoto.value != null) finish() else controller.gateCancelled()
         }
+        // Exported on purpose: some phones (Xiaomi HyperOS) send USER_PRESENT from SystemUI rather than
+        // the system process, and a not-exported receiver never hears it, so fingerprint unlock from
+        // the always-on display left Brig sitting on top. It's a protected broadcast: only the OS can send it.
         ContextCompat.registerReceiver(
-            this, userPresent, IntentFilter(Intent.ACTION_USER_PRESENT), ContextCompat.RECEIVER_NOT_EXPORTED,
+            this, userPresent, IntentFilter(Intent.ACTION_USER_PRESENT), ContextCompat.RECEIVER_EXPORTED,
         )
 
         watchIncomingCalls()
