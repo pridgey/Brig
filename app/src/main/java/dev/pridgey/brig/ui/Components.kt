@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -107,9 +108,17 @@ import java.time.format.DateTimeFormatter
 
 typealias SettingsUpdate = ((BrigSettings) -> BrigSettings) -> Unit
 
+/** Wide enough for side-by-side panes: an unfolded foldable or a tablet, in either orientation. */
+@Composable
+fun isWideWindow(): Boolean = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
+
+/** Settings lists on a wide screen stay this wide instead of stretching edge to edge. */
+private val ReadableWidth = 720.dp
+
 /**
  * Standard screen layout. With [pinned], that content stays fixed under a compact top bar and
  * shrinks from [pinnedMax] to [pinnedMin] as the list scrolls, so it never scrolls away.
+ * On a wide screen the pinned content sits full height beside the list instead.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -122,14 +131,15 @@ fun ScreenScaffold(
     content: LazyListScope.() -> Unit,
 ) {
     val density = LocalDensity.current
+    val wide = isWideWindow()
     val maxPx = with(density) { pinnedMax.toPx() }
     val minPx = with(density) { pinnedMin.toPx() }
     var pinnedPx by rememberSaveable { mutableFloatStateOf(maxPx) }
-    val collapse = remember(maxPx, minPx, pinned != null) {
+    val collapse = remember(maxPx, minPx, pinned != null, wide) {
         object : NestedScrollConnection {
             // Scrolling up shrinks the header before the list moves...
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (pinned == null || available.y >= 0f) return Offset.Zero
+                if (pinned == null || wide || available.y >= 0f) return Offset.Zero
                 val next = (pinnedPx + available.y).coerceAtLeast(minPx)
                 val used = next - pinnedPx
                 pinnedPx = next
@@ -138,7 +148,7 @@ fun ScreenScaffold(
 
             // ...and it grows back once the list is scrolled to the top.
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (pinned == null || available.y <= 0f) return Offset.Zero
+                if (pinned == null || wide || available.y <= 0f) return Offset.Zero
                 val next = (pinnedPx + available.y).coerceAtMost(maxPx)
                 val used = next - pinnedPx
                 pinnedPx = next
@@ -177,6 +187,27 @@ fun ScreenScaffold(
             }
         },
     ) { pad ->
+        val listPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = pad.calculateBottomPadding() + 40.dp)
+        if (wide) {
+            // Side by side: the preview full height on the left, settings on the right.
+            Row(Modifier.fillMaxSize().padding(top = pad.calculateTopPadding())) {
+                if (pinned != null) {
+                    Box(
+                        Modifier.weight(0.42f).fillMaxHeight()
+                            .padding(start = 16.dp, end = 8.dp, bottom = pad.calculateBottomPadding() + 16.dp),
+                    ) { pinned() }
+                }
+                Box(Modifier.weight(if (pinned != null) 0.58f else 1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
+                    LazyColumn(
+                        Modifier.fillMaxHeight().widthIn(max = ReadableWidth),
+                        contentPadding = listPadding,
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                        content = content,
+                    )
+                }
+            }
+            return@Scaffold
+        }
         Column(Modifier.fillMaxSize().padding(top = pad.calculateTopPadding())) {
             if (pinned != null) {
                 Box(
@@ -188,7 +219,7 @@ fun ScreenScaffold(
             }
             LazyColumn(
                 Modifier.weight(1f),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = pad.calculateBottomPadding() + 40.dp),
+                contentPadding = listPadding,
                 verticalArrangement = Arrangement.spacedBy(16.dp),
                 content = content,
             )
@@ -424,7 +455,10 @@ internal fun rememberPhoneSize(): androidx.compose.ui.unit.DpSize {
 
 @Composable
 fun LockPreview(settings: BrigSettings, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
-    val phone = rememberPhoneSize()
+    // On a large screen the lock screen turns with the device, so the preview does too.
+    val config = androidx.compose.ui.platform.LocalConfiguration.current
+    val landscape = config.smallestScreenWidthDp >= 600 && config.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    val phone = rememberPhoneSize().let { if (landscape) androidx.compose.ui.unit.DpSize(it.height, it.width) else it }
     BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         // As large as fits, keeping the phone's shape.
         val fitH = minOf(maxHeight, maxWidth * (phone.height.value / phone.width.value))

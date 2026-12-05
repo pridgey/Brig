@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -324,12 +325,8 @@ private fun HomeScreen(settings: BrigSettings, update: SettingsUpdate, navigate:
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { dev.pridgey.brig.data.CrashLog.report(ctx) }
     }
 
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 48.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        item { Hero(settings, status.a11y, update) }
+    val wide = isWideWindow()
+    val rest: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
 
         if (updateState is UpdateState.Available) {
             item {
@@ -411,6 +408,33 @@ private fun HomeScreen(settings: BrigSettings, update: SettingsUpdate, navigate:
             )
         }
     }
+
+    if (wide) {
+        // Side by side: the hero (preview and on/off) on the left, everything else on the right.
+        // The status bar is cleared once for both panes, so they start level.
+        Row(Modifier.fillMaxSize().statusBarsPadding()) {
+            Column(
+                Modifier.weight(0.42f).fillMaxSize()
+                    .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                    .padding(start = 16.dp, end = 8.dp, bottom = 24.dp),
+            ) { Hero(settings, status.a11y, update) }
+            LazyColumn(
+                Modifier.weight(0.58f).fillMaxSize(),
+                contentPadding = PaddingValues(start = 8.dp, end = 16.dp, top = 16.dp, bottom = 48.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                content = rest,
+            )
+        }
+    } else {
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 48.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            item { Hero(settings, status.a11y, update) }
+            rest()
+        }
+    }
 }
 
 @Composable
@@ -436,7 +460,8 @@ private fun Hero(settings: BrigSettings, a11y: Boolean, update: SettingsUpdate) 
             color = if (settings.enabled) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
             Column(Modifier.padding(20.dp)) {
-                LockPreview(settings, Modifier.height(300.dp)) { LockActivity.show(ctx) }
+                // Wide screens: as tall as the preview's shape needs, so nothing is pushed off screen.
+                LockPreview(settings, if (isWideWindow()) Modifier else Modifier.height(300.dp)) { LockActivity.show(ctx) }
                 Spacer(Modifier.height(16.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {

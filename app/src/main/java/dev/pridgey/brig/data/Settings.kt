@@ -319,6 +319,8 @@ data class LayoutConfig(
     val size: LockSize = LockSize.DEFAULT,
     /** On wide screens (an unfolded foldable, a tablet), clock and glance items left, cards right. */
     val wide: Boolean = true,
+    /** In two columns, the clock is centered in the left column, across and down, instead of top-left. */
+    val wideCenter: Boolean = false,
 )
 
 /** How much padding widgets get: 0 is the original, 1 tight, 2 tightest. */

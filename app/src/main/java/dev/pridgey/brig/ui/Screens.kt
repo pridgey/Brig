@@ -234,6 +234,7 @@ fun AppearanceScreen(settings: BrigSettings, update: SettingsUpdate, onBack: () 
                 Hint("Auto is white. The accent color is used for the second half of the clock.")
                 Text("Position", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 20.dp, top = 4.dp))
                 ChipChoice(ClockAlign.entries, a.clockAlign, { it.label }) { al -> set { it.copy(clockAlign = al) } }
+                Hint("On phones and a foldable's cover screen. Where the clock goes when unfolded is under Unfolded screen.")
                 SliderRow(
                     "Size", a.clockScale, 0.5f..1.5f, label = { "${(it * 100).roundToInt()}%" },
                     onLive = { v -> preview { it.copy(clockScale = v) } },
@@ -309,12 +310,30 @@ fun AppearanceScreen(settings: BrigSettings, update: SettingsUpdate, onBack: () 
                 Text("Size", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 20.dp, top = 8.dp))
                 ChipChoice(LockSize.entries, l.size, { it.label }) { s -> setL { it.copy(size = s) } }
                 Hint("Smaller sizes shrink the widgets and tighten their padding, so more fit. Tightest trims padding the most. The clock keeps its own size, set under Clock look. Handy on short, wide screens like a foldable's cover screen.")
-                SwitchRow("Two columns on wide screens", "When unfolded: the clock and glance items on the left, cards on the right.", l.wide) { v -> setL { it.copy(wide = v) } }
                 SliderRow("Top padding", l.top.toFloat(), 0f..160f, label = { "${it.roundToInt()} dp" }, onLive = { v -> liveL { it.copy(top = v.roundToInt()) } }) { v -> setL { it.copy(top = v.roundToInt()) } }
                 SliderRow("Side padding", l.side.toFloat(), 0f..64f, label = { "${it.roundToInt()} dp" }, onLive = { v -> liveL { it.copy(side = v.roundToInt()) } }) { v -> setL { it.copy(side = v.roundToInt()) } }
                 SliderRow("Space between widgets", l.spacing.toFloat(), 0f..48f, label = { "${it.roundToInt()} dp" }, onLive = { v -> liveL { it.copy(spacing = v.roundToInt()) } }) { v -> setL { it.copy(spacing = v.roundToInt()) } }
                 SliderRow("Bottom padding", l.bottom.toFloat(), 0f..120f, label = { "${it.roundToInt()} dp" }, onLive = { v -> liveL { it.copy(bottom = v.roundToInt()) } }) { v -> setL { it.copy(bottom = v.roundToInt()) } }
-                ClickRow("Reset spacing", icon = Icons.Filled.RestartAlt) { setL { LayoutConfig() } }
+                ClickRow("Reset spacing", icon = Icons.Filled.RestartAlt) {
+                    val d = LayoutConfig()
+                    setL { it.copy(top = d.top, side = d.side, spacing = d.spacing, bottom = d.bottom) }
+                }
+            }
+        }
+        item {
+            val l = a.layout
+            fun setL(f: (LayoutConfig) -> LayoutConfig) = set { it.copy(layout = f(it.layout)) }
+            SettingsGroup("Unfolded screen") {
+                Hint("For foldables and tablets: the inner screen, in either orientation. The cover screen and phones keep the layout above.")
+                SwitchRow("Two columns", "The clock and glance items on the left, cards on the right.", l.wide) { v -> setL { it.copy(wide = v) } }
+                if (l.wide) {
+                    Text("Clock placement", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 20.dp, top = 8.dp))
+                    ChipChoice(listOf(false, true), l.wideCenter, { if (it) "Centered" else "Top" }) { c -> setL { it.copy(wideCenter = c) } }
+                    Hint(
+                        if (l.wideCenter) "The clock sits in the middle of the left column, with the date and chips below it."
+                        else "The clock sits at the top of the left column, placed like Clock look → Position.",
+                    )
+                }
             }
         }
         item {

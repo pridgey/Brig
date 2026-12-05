@@ -492,6 +492,23 @@ private fun WidgetGroup.isGlance() = this is WidgetGroup.Chips || (this is Widge
 /** Screens at least this wide (in real dp, whatever the lock screen size) get two columns. */
 private val WideMinWidth = 520.dp
 
+private fun BrigSettings.hasCards() = widgetOrder().any { it.enabled && !groupWidgets(listOf(it.type)).first().isGlance() }
+
+/**
+ * Whether the lock screen is in two columns. Decided from settings and the screen's real width, not
+ * from what's shown, so the depth effect's clock-only and widgets-only layers always agree.
+ */
+@Composable
+private fun twoColumnsActive(settings: BrigSettings): Boolean {
+    val l = settings.appearance.layout
+    val widthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+    return l.wide && widthDp - 2 * l.side >= WideMinWidth.value && settings.hasCards()
+}
+
+/** Two columns with the clock centered in the left one. */
+@Composable
+private fun centeredWide(settings: BrigSettings) = settings.appearance.layout.wideCenter && twoColumnsActive(settings)
+
 /** On a wide screen without cards, the single column is kept to this width instead of stretching. */
 private val SingleColumnMaxWidth = 520.dp
 
@@ -539,9 +556,8 @@ private fun ZonedLayout(
     }
     val all = items(WidgetZone.TOP) + items(WidgetZone.BOTTOM)
     val order = remember(all.map { it.priority }) { spaceOrder(all.map { it.priority }) }
-    // Decided from settings, not from what's shown, so the depth effect's clock-only and widgets-only
-    // layers always agree on where the clock goes.
-    val hasCards = settings.widgetOrder().any { it.enabled && !groupWidgets(listOf(it.type)).first().isGlance() }
+    val twoColumns = twoColumnsActive(settings)
+    val centerClock = twoColumns && layout.wideCenter
     // Thresholds in the screen's real dp, so a smaller lock screen size doesn't make a phone "wide".
     val realDensity = LocalBaseDensity.current ?: LocalDensity.current
     val wideMinPx = with(realDensity) { WideMinWidth.roundToPx() }
@@ -579,7 +595,6 @@ private fun ZonedLayout(
         val fullW = constraints.maxWidth
         val h = constraints.maxHeight
         val wideScreen = fullW >= wideMinPx
-        val twoColumns = wideScreen && layout.wide && hasCards
         val gutter = 24.dp.roundToPx()
         // Two columns: clock and glance items on the left, cards on the right. Otherwise one column,
         // kept to a comfortable width on a wide screen.
@@ -637,8 +652,11 @@ private fun ZonedLayout(
                 var by = hintTop - shownBottom.sumOf { it.height + bottomGap }
                 shownBottom.forEach { it.placeRelative(x, by); by += it.height + bottomGap }
             }
-            headerP?.placeRelative(leftX, topPad)
-            placeColumn(right = false, x = leftX, startY = topPad + headerH)
+            // Centered: the clock sits midway between the top padding and the unlock hint. Only the header
+            // counts, since it's the one thing both depth layers lay out.
+            val headerY = if (centerClock) topPad + ((hintTop - topPad - headerH) / 2).coerceAtLeast(0) else topPad
+            headerP?.placeRelative(leftX, headerY)
+            placeColumn(right = false, x = leftX, startY = headerY + headerH)
             // The right column's first card lines up with the top of the clock.
             if (twoColumns) placeColumn(right = true, x = rightX, startY = topPad - topGap)
             hintP?.placeRelative((fullW - hintP.width) / 2, hintTop)
@@ -660,7 +678,7 @@ private fun MainContent(
     clockTracker: dev.pridgey.brig.util.ClockTracker? = null,
 ) {
     val appearance = settings.appearance
-    val align = appearance.clockAlignment(clockStyle)
+    val align = if (centeredWide(settings)) Alignment.CenterHorizontally else appearance.clockAlignment(clockStyle)
     val rotated by PhotoRotator.current.collectAsState()
     ZonedLayout(
         settings, align, modifier.systemBarsPadding(),
@@ -1106,7 +1124,7 @@ private fun LockMockContent(settings: BrigSettings) {
     val clockTracker = remember { dev.pridgey.brig.util.ClockTracker() }
     val now by rememberNow(a.showSeconds)
     val accent = resolveAccent(a.accent)
-    val align = a.clockAlignment()
+    val align = if (centeredWide(settings)) Alignment.CenterHorizontally else a.clockAlignment()
     val nowMs = remember(now.minute) { System.currentTimeMillis() }
     val events = remember(nowMs, settings.calendar.count) { sampleEvents(nowMs).take(settings.calendar.count) }
     // The lock screen hides the navigation bar but keeps the status bar unless asked not to.
